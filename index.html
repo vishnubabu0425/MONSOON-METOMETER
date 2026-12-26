@@ -154,16 +154,53 @@
   /* Board */
   .board-wrap {
     position: relative;
-    background: linear-gradient(180deg, rgba(16, 40, 49, 0.92), rgba(9, 22, 28, 0.95));
-    border: 1px solid rgba(82, 108, 117, 0.55);
+    background: linear-gradient(180deg, #1b3a44 0%, #244b48 38%, #1d3c33 72%, #132824 100%);
+    border: 1px solid rgba(114, 152, 134, 0.55);
     border-radius: 18px;
     padding: 16px;
-    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
+    box-shadow: inset 0 0 50px rgba(0, 0, 0, 0.42), 0 12px 32px rgba(0, 0, 0, 0.42);
     min-height: 460px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    overflow: hidden;
   }
+
+  .mist-drift {
+    animation: mistDrift 18s ease-in-out infinite alternate;
+  }
+  @keyframes mistDrift {
+    from { transform: translateX(-18px); }
+    to { transform: translateX(18px); }
+  }
+
+  .cloud-drift {
+    animation: cloudDrift 28s linear infinite;
+  }
+  @keyframes cloudDrift {
+    from { transform: translateX(-30px); }
+    to { transform: translateX(30px); }
+  }
+
+  .rice-sway {
+    transform-origin: bottom center;
+    animation: riceSway 3.4s ease-in-out infinite alternate;
+  }
+  @keyframes riceSway {
+    from { transform: skewX(-4deg); }
+    to { transform: skewX(5deg); }
+  }
+
+  .lightning-flash {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 0%, rgba(220, 245, 255, 0.28), transparent 70%);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    z-index: 2;
+  }
+  .lightning-flash.show { opacity: 1; }
 
   .board-wrap.shake {
     animation: shake 0.45s ease;
@@ -341,6 +378,7 @@
   <div class="level-tabs" id="levelTabs"></div>
 
   <div class="board-wrap" id="boardWrap">
+    <div class="lightning-flash" id="lightningFlash"></div>
     <div class="level-banner">
       <h2 id="levelTitle">Level 1: First Drizzle</h2>
       <div class="level-hint" id="levelHint">Click a sluice gate to OPEN or CLOSE it, then release the rain pulse!</div>
@@ -696,10 +734,78 @@ function render() {
         <stop offset="100%" stop-color="#146c7d"/>
       </linearGradient>
       <linearGradient id="stoneGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#3a4f56"/>
-        <stop offset="100%" stop-color="#223136"/>
+        <stop offset="0%" stop-color="#4e615c"/>
+        <stop offset="100%" stop-color="#2c3a37"/>
+      </linearGradient>
+      <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#193340"/>
+        <stop offset="55%" stop-color="#274e54"/>
+        <stop offset="100%" stop-color="#35665d"/>
+      </linearGradient>
+      <linearGradient id="paddyTop" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#3d7a53"/>
+        <stop offset="100%" stop-color="#2a593d"/>
+      </linearGradient>
+      <linearGradient id="paddyMid" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#346f4a"/>
+        <stop offset="100%" stop-color="#234d34"/>
+      </linearGradient>
+      <linearGradient id="paddyLow" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#2b6140"/>
+        <stop offset="100%" stop-color="#1a3d28"/>
+      </linearGradient>
+      <linearGradient id="mistGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="rgba(215, 240, 238, 0.22)"/>
+        <stop offset="100%" stop-color="rgba(215, 240, 238, 0)"/>
       </linearGradient>
     </defs>
+
+    <!-- 2D Hillside Paddy Field Environment -->
+    <g id="environmentLayer">
+      <!-- Monsoon sky -->
+      <rect x="-20" y="-20" width="900" height="430" rx="14" fill="url(#skyGrad)"/>
+
+      <!-- Distant misty mountains -->
+      <path d="M -20 140 Q 120 45 270 110 T 560 95 T 880 125 L 880 390 L -20 390 Z" fill="#1e3f42" opacity="0.72"/>
+      <path d="M -20 165 Q 190 90 380 135 T 880 130 L 880 390 L -20 390 Z" fill="#234a45" opacity="0.78"/>
+
+      <!-- Drifting monsoon clouds -->
+      <g class="cloud-drift" opacity="0.32" fill="#d9edf0">
+        <ellipse cx="140" cy="36" rx="75" ry="18"/>
+        <ellipse cx="185" cy="30" rx="50" ry="15"/>
+        <ellipse cx="480" cy="24" rx="95" ry="20"/>
+        <ellipse cx="535" cy="30" rx="55" ry="14"/>
+        <ellipse cx="730" cy="40" rx="68" ry="16"/>
+      </g>
+
+      <!-- Upper Rice Paddy Terrace -->
+      <path d="M -20 120 Q 180 96 430 108 T 880 118 L 880 205 L -20 205 Z" fill="url(#paddyTop)"/>
+      <path d="M -20 120 Q 180 96 430 108 T 880 118" fill="none" stroke="#6d8d72" stroke-width="6" opacity="0.65"/>
+
+      <!-- Middle Rice Paddy Terrace -->
+      <path d="M -20 212 Q 220 188 440 202 T 880 206 L 880 302 L -20 302 Z" fill="url(#paddyMid)"/>
+      <path d="M -20 212 Q 220 188 440 202 T 880 206" fill="none" stroke="#5f7f65" stroke-width="6" opacity="0.65"/>
+
+      <!-- Lower Rice Paddy Terrace & Valley Bank -->
+      <path d="M -20 304 Q 210 286 430 296 T 880 300 L 880 410 L -20 410 Z" fill="url(#paddyLow)"/>
+      <path d="M -20 304 Q 210 286 430 296 T 880 300" fill="none" stroke="#516f57" stroke-width="6" opacity="0.7"/>
+
+      <!-- Subtle swaying rice stalks on terraces -->
+      <g class="rice-sway" stroke="#7dd17c" stroke-width="1.6" fill="none" opacity="0.5">
+        <path d="M 60 156 q -4 -10 -7 -16 M 66 156 q 2 -11 5 -16 M 72 156 q 5 -9 8 -14"/>
+        <path d="M 118 148 q -4 -10 -7 -16 M 124 148 q 2 -11 5 -16 M 130 148 q 5 -9 8 -14"/>
+        <path d="M 740 150 q -4 -10 -7 -16 M 746 150 q 2 -11 5 -16 M 752 150 q 5 -9 8 -14"/>
+        <path d="M 792 162 q -4 -10 -7 -16 M 798 162 q 2 -11 5 -16 M 804 162 q 5 -9 8 -14"/>
+        <path d="M 55 256 q -4 -10 -7 -16 M 61 256 q 2 -11 5 -16 M 67 256 q 5 -9 8 -14"/>
+        <path d="M 102 270 q -4 -10 -7 -16 M 108 270 q 2 -11 5 -16 M 114 270 q 5 -9 8 -14"/>
+        <path d="M 760 264 q -4 -10 -7 -16 M 766 264 q 2 -11 5 -16 M 772 264 q 5 -9 8 -14"/>
+        <path d="M 808 250 q -4 -10 -7 -16 M 814 250 q 2 -11 5 -16 M 820 250 q 5 -9 8 -14"/>
+      </g>
+
+      <!-- Drifting valley mist -->
+      <rect class="mist-drift" x="-40" y="92" width="940" height="44" fill="url(#mistGrad)"/>
+      <rect class="mist-drift" x="-40" y="192" width="940" height="36" fill="url(#mistGrad)" style="animation-delay:-6s"/>
+    </g>
   `;
 
   // Rain clouds / inflow indicators
@@ -850,6 +956,15 @@ resizeRain();
 tickRain();
 
 loadLevel(0);
+
+// Gentle distant monsoon lightning ambience
+setInterval(() => {
+  if (Math.random() > 0.35) return;
+  const flash = document.getElementById("lightningFlash");
+  if (!flash) return;
+  flash.classList.add("show");
+  setTimeout(() => flash.classList.remove("show"), 130);
+}, 5500);
 </script>
 </body>
 </html>
