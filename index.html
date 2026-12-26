@@ -185,7 +185,25 @@
     border-color: #4ce0f2;
     color: #fff;
   }
+  .gate-chip.focused {
+    box-shadow: 0 0 0 2px #f4a261, 0 0 12px rgba(244, 162, 97, 0.5);
+  }
   .gate-chip:hover { filter: brightness(1.18); }
+  .key-badge {
+    display: inline-block;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 4px;
+    padding: 0 4px;
+    margin-right: 4px;
+    font-size: 0.7rem;
+    color: #ffd166;
+  }
+  .controls-hint {
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-left: auto;
+  }
 
   /* Board */
   .board-wrap {
@@ -555,6 +573,7 @@ let currentLevelIdx = 0;
 let state = null;
 let history = [];
 let completedLevels = new Set();
+let focusedGateIdx = 0;
 let soundOn = true;
 let audioCtx = null;
 
@@ -958,13 +977,20 @@ function renderGateDock() {
   const dock = document.getElementById("gateDock");
   if (!dock) return;
   dock.innerHTML = `<span class="gate-dock-label">Sluice Gate Controls</span>`;
-  state.gates.forEach(g => {
+  state.gates.forEach((g, idx) => {
     const btn = document.createElement("button");
-    btn.className = "gate-chip" + (g.open ? " open" : "");
-    btn.textContent = `${g.id}: ${g.from}→${g.to} (${g.open ? "OPEN" : "CLOSED"} · ${g.flow})`;
-    btn.onclick = () => toggleGate(g.id);
+    btn.className = "gate-chip" + (g.open ? " open" : "") + (idx === focusedGateIdx ? " focused" : "");
+    btn.innerHTML = `<span class="key-badge">${idx + 1}</span>${g.id}: ${g.from}→${g.to} (${g.open ? "OPEN" : "CLOSED"} · ${g.flow})`;
+    btn.onclick = () => {
+      focusedGateIdx = idx;
+      toggleGate(g.id);
+    };
     dock.appendChild(btn);
   });
+  const hint = document.createElement("span");
+  hint.className = "controls-hint";
+  hint.textContent = "Keys: 1–9 / ←→+Enter gates · Space pulse · Z undo · R reset · M mute";
+  dock.appendChild(hint);
 }
 
 document.getElementById("pulseBtn").onclick = releasePulse;
@@ -976,9 +1002,62 @@ document.getElementById("soundBtn").onclick = () => {
 };
 
 window.addEventListener("keydown", e => {
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
+
   if (e.code === "Space") {
     e.preventDefault();
     releasePulse();
+    return;
+  }
+
+  // Number keys 1-9 toggle gates directly
+  if (e.key >= "1" && e.key <= "9") {
+    const idx = parseInt(e.key, 10) - 1;
+    if (state && idx < state.gates.length) {
+      focusedGateIdx = idx;
+      toggleGate(state.gates[idx].id);
+    }
+    return;
+  }
+
+  // ArrowLeft/Right or A/D move gate selection
+  if (e.code === "ArrowRight" || e.code === "KeyD") {
+    if (state && state.gates.length) {
+      focusedGateIdx = (focusedGateIdx + 1) % state.gates.length;
+      renderGateDock();
+    }
+    return;
+  }
+  if (e.code === "ArrowLeft" || e.code === "KeyA") {
+    if (state && state.gates.length) {
+      focusedGateIdx = (focusedGateIdx - 1 + state.gates.length) % state.gates.length;
+      renderGateDock();
+    }
+    return;
+  }
+
+  // Enter / W / ArrowUp toggle focused gate
+  if (e.code === "Enter" || e.code === "ArrowUp" || e.code === "KeyW") {
+    if (state && !state.over && state.gates[focusedGateIdx]) {
+      e.preventDefault();
+      toggleGate(state.gates[focusedGateIdx].id);
+    }
+    return;
+  }
+
+  // Undo, Reset, Mute shortcuts
+  if (e.code === "KeyZ" || e.code === "Backspace") {
+    e.preventDefault();
+    undoMove();
+    return;
+  }
+  if (e.code === "KeyR") {
+    loadLevel(currentLevelIdx);
+    return;
+  }
+  if (e.code === "KeyM") {
+    soundOn = !soundOn;
+    document.getElementById("soundBtn").textContent = soundOn ? "🔊 Sound" : "🔇 Muted";
   }
 });
 
