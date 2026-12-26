@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monsoon Manometer</title>
+<style>
+  :root {
+    --bg-deep: #0b1920;
+    --bg-mid: #122933;
+    --stone: #2b3c42;
+    --stone-light: #3d5259;
+    --stone-border: #526c75;
+    --brass: #d4a656;
+    --brass-dark: #8a6627;
+    --water-calm: #2ab7ca;
+    --water-deep: #167a8a;
+    --warn: #f4a261;
+    --crit: #e76f51;
+    --danger: #e63946;
+    --text: #eef6f7;
+    --muted: #9eb7bf;
+    --panel: rgba(12, 28, 35, 0.88);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: radial-gradient(circle at 50% 0%, #1c3f4d 0%, var(--bg-deep) 70%);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-x: hidden;
+  }
+
+  /* Rain canvas behind UI */
+  #rainCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.45;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 960px;
+    padding: 16px 20px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid rgba(212, 166, 86, 0.35);
+    border-radius: 14px;
+    padding: 12px 18px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .brand-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 3px solid var(--brass);
+    background: radial-gradient(circle, #193842, #0c1f26);
+    display: grid;
+    place-items: center;
+    font-size: 18px;
+    box-shadow: 0 0 12px rgba(212, 166, 86, 0.3);
+  }
+
+  .brand h1 {
+    font-size: 1.25rem;
+    letter-spacing: 0.5px;
+    color: #fff6e5;
+  }
+
+  .brand p {
+    font-size: 0.78rem;
+    color: var(--muted);
+  }
+
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .pill {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pill strong { color: var(--brass); }
+
+  .level-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .level-btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.14);
+    color: var(--muted);
+    padding: 6px 12px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+
+  .level-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .level-btn.active {
+    background: rgba(212, 166, 86, 0.22);
+    border-color: var(--brass);
+    color: #fff6e5;
+    font-weight: 600;
+  }
+  .level-btn.done::after {
+    content: " ✓";
+    color: #4dd0e1;
+  }
+
+  /* Board */
+  .board-wrap {
+    position: relative;
+    background: linear-gradient(180deg, rgba(16, 40, 49, 0.92), rgba(9, 22, 28, 0.95));
+    border: 1px solid rgba(82, 108, 117, 0.55);
+    border-radius: 18px;
+    padding: 16px;
+    box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.45), 0 12px 32px rgba(0, 0, 0, 0.4);
+    min-height: 460px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .board-wrap.shake {
+    animation: shake 0.45s ease;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-8px); }
+    40% { transform: translateX(8px); }
+    60% { transform: translateX(-5px); }
+    80% { transform: translateX(5px); }
+  }
+
+  .level-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .level-banner h2 {
+    font-size: 1.05rem;
+    color: #fff6e5;
+  }
+
+  .level-hint {
+    font-size: 0.84rem;
+    color: #b7d2da;
+    background: rgba(42, 183, 202, 0.1);
+    border: 1px solid rgba(42, 183, 202, 0.28);
+    padding: 5px 11px;
+    border-radius: 8px;
+  }
+
+  #boardSvg {
+    width: 100%;
+    height: 390px;
+    display: block;
+    overflow: visible;
+  }
+
+  .gate-group {
+    cursor: pointer;
+    transition: filter 0.15s;
+  }
+  .gate-group:hover { filter: brightness(1.22); }
+
+  .water-pipe-flow {
+    stroke-dasharray: 10 10;
+    animation: flow 0.7s linear infinite;
+  }
+
+  @keyframes flow {
+    from { stroke-dashoffset: 20; }
+    to { stroke-dashoffset: 0; }
+  }
+
+  /* Controls bar */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 14px;
+    padding: 12px 18px;
+  }
+
+  .legend {
+    display: flex;
+    gap: 14px;
+    font-size: 0.8rem;
+    color: var(--muted);
+    flex-wrap: wrap;
+  }
+
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  button.btn {
+    border: none;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 0.12s, filter 0.15s, opacity 0.15s;
+  }
+  button.btn:active:not(:disabled) { transform: scale(0.96); }
+  button.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .btn-primary {
+    background: linear-gradient(135deg, #2ab7ca, #167a8a);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(42, 183, 202, 0.35);
+  }
+  .btn-primary:hover:not(:disabled) { filter: brightness(1.12); }
+
+  .btn-secondary {
+    background: rgba(255,255,255,0.08);
+    color: var(--text);
+    border: 1px solid rgba(255,255,255,0.16);
+  }
+  .btn-secondary:hover:not(:disabled) { background: rgba(255,255,255,0.14); }
+
+  /* Overlay modal */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(7, 17, 22, 0.82);
+    backdrop-filter: blur(4px);
+    border-radius: 18px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    padding: 20px;
+  }
+  .overlay.show { display: flex; }
+
+  .modal {
+    background: #122831;
+    border: 2px solid var(--brass);
+    border-radius: 16px;
+    padding: 26px 30px;
+    max-width: 400px;
+    width: 100%;
+    text-align: center;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  }
+  .modal h3 { font-size: 1.45rem; margin-bottom: 8px; color: #fff6e5; }
+  .modal p { font-size: 0.92rem; color: var(--muted); margin-bottom: 18px; line-height: 1.45; }
+  .drops { font-size: 1.8rem; margin-bottom: 14px; letter-spacing: 6px; }
+  .modal .actions { justify-content: center; }
+
+  .modal.blowout { border-color: var(--danger); }
+  .modal.blowout h3 { color: #ff8e88; }
+</style>
+</head>
+<body>
+<canvas id="rainCanvas"></canvas>
+
+<div class="app">
+  <header>
+    <div class="brand">
+      <div class="brand-icon">◔</div>
+      <div>
+        <h1>Monsoon Manometer</h1>
+        <p>Logic Pressure-Balancing Puzzle · Easy Difficulty</p>
+      </div>
+    </div>
+    <div class="hud">
+      <div class="pill">Wave: <strong id="waveText">0 / 4</strong></div>
+      <div class="pill">Status: <strong id="statusText">Ready</strong></div>
+      <button class="btn btn-secondary" id="soundBtn" style="padding:6px 11px;font-size:0.8rem;">🔊 Sound</button>
+    </div>
+  </header>
+
+  <div class="level-tabs" id="levelTabs"></div>
+
+  <div class="board-wrap" id="boardWrap">
+    <div class="level-banner">
+      <h2 id="levelTitle">Level 1: First Drizzle</h2>
+      <div class="level-hint" id="levelHint">Click a sluice gate to OPEN or CLOSE it, then release the rain pulse!</div>
+    </div>
+
+    <svg id="boardSvg" viewBox="0 0 860 390" preserveAspectRatio="xMidYMid meet"></svg>
+
+    <div class="overlay" id="overlay">
+      <div class="modal" id="modalBox">
+        <div class="drops" id="modalDrops"></div>
+        <h3 id="modalTitle">Storm Survived!</h3>
+        <p id="modalDesc"></p>
+        <div class="actions" id="modalActions"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="legend">
+      <span><span class="dot" style="background:var(--water-calm)"></span>Calm (&lt;60%)</span>
+      <span><span class="dot" style="background:var(--warn)"></span>Warning (60–84%)</span>
+      <span><span class="dot" style="background:var(--crit)"></span>Critical (85–99%)</span>
+      <span><span class="dot" style="background:var(--danger)"></span>100% Blowout</span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-secondary" id="undoBtn" disabled>Undo</button>
+      <button class="btn btn-secondary" id="resetBtn">Reset</button>
+      <button class="btn btn-primary" id="pulseBtn">Release Rain Pulse (Space)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const LEVELS = [
+  {
+    id: 1,
+    name: "First Drizzle",
+    hint: "Open sluice gates to drain rain into the Valley Spillway before the top terrace overflows.",
+    waves: 4,
+    rain: { T1: [3, 3, 2, 2] },
+    terraces: [
+      { id: "T1", label: "Upper Terrace", x: 430, y: 80, max: 6, val: 2 },
+      { id: "T2", label: "Lower Terrace", x: 430, y: 215, max: 6, val: 1 },
+      { id: "OUT", label: "Valley Spillway", x: 430, y: 342, max: 99, val: 0, isSpillway: true }
+    ],
+    gates: [
+      { id: "G1", from: "T1", to: "T2", flow: 2, open: false },
+      { id: "G2", from: "T2", to: "OUT", flow: 3, open: true }
+    ]
+  },
+  {
+    id: 2,
+    name: "Twin Steps",
+    hint: "Split the monsoon surge between the Left and Right terraces so neither hits 100%.",
+    waves: 4,
+    rain: { T1: [4, 4, 3, 3] },
+    terraces: [
+      { id: "T1", label: "Peak Basin", x: 430, y: 76, max: 7, val: 2 },
+      { id: "T2", label: "West Terrace", x: 250, y: 210, max: 6, val: 1 },
+      { id: "T3", label: "East Terrace", x: 610, y: 210, max: 6, val: 1 },
+      { id: "OUT", label: "Valley Spillway", x: 430, y: 342, max: 99, val: 0, isSpillway: true }
+    ],
+    gates: [
+      { id: "G1", from: "T1", to: "T2", flow: 2, open: true },
+      { id: "G2", from: "T1", to: "T3", flow: 2, open: false },
+      { id: "G3", from: "T2", to: "OUT", flow: 2, open: true },
+      { id: "G4", from: "T3", to: "OUT", flow: 2, open: false }
+    ]
+  },
+  {
+    id: 3,
+    name: "The Cascade",
+    hint: "Use the bypass sluice when the middle terrace gets too close to the amber warning zone.",
+    waves: 5,
+    rain: { T1: [4, 3, 4, 3, 2] },
+    terraces: [
+      { id: "T1", label: "Crown Terrace", x: 300, y: 76, max: 7, val: 2 },
+      { id: "T2", label: "Middle Terrace", x: 300, y: 210, max: 6, val: 2 },
+      { id: "T3", label: "Side Catch", x: 590, y: 210, max: 6, val: 0 },
+      { id: "OUT", label: "Valley Spillway", x: 445, y: 342, max: 99, val: 0, isSpillway: true }
+    ],
+    gates: [
+      { id: "G1", from: "T1", to: "T2", flow: 2, open: true },
+      { id: "G2", from: "T1", to: "T3", flow: 2, open: false },
+      { id: "G3", from: "T2", to: "OUT", flow: 2, open: true },
+      { id: "G4", from: "T3", to: "OUT", flow: 2, open: true }
+    ]
+  },
+  {
+    id: 4,
+    name: "Split Basin",
+    hint: "Two upper pools feed one shared lower terrace—pace your releases carefully!",
+    waves: 5,
+    rain: { T1: [3, 3, 2, 3, 2], T2: [2, 3, 3, 2, 2] },
+    terraces: [
+      { id: "T1", label: "West Ridge", x: 250, y: 76, max: 7, val: 2 },
+      { id: "T2", label: "East Ridge", x: 610, y: 76, max: 7, val: 2 },
+      { id: "T3", label: "Shared Basin", x: 430, y: 212, max: 8, val: 2 },
+      { id: "OUT", label: "Valley Spillway", x: 430, y: 342, max: 99, val: 0, isSpillway: true }
+    ],
+    gates: [
+      { id: "G1", from: "T1", to: "T3", flow: 2, open: true },
+      { id: "G2", from: "T2", to: "T3", flow: 2, open: true },
+      { id: "G3", from: "T3", to: "OUT", flow: 3, open: true }
+    ]
+  },
+  {
+    id: 5,
+    name: "Monsoon Crest",
+    hint: "Guide both upper streams through the stepped network without letting any manometer redline.",
+    waves: 6,
+    rain: { T1: [3, 4, 3, 3, 2, 2], T2: [2, 2, 4, 3, 3, 2] },
+    terraces: [
+      { id: "T1", label: "North Peak", x: 260, y: 74, max: 7, val: 2 },
+      { id: "T2", label: "South Peak", x: 600, y: 74, max: 7, val: 2 },
+      { id: "T3", label: "West Step", x: 185, y: 210, max: 6, val: 1 },
+      { id: "T4", label: "Center Step", x: 430, y: 210, max: 7, val: 1 },
+      { id: "T5", label: "East Step", x: 675, y: 210, max: 6, val: 1 },
+      { id: "OUT", label: "Valley Spillway", x: 430, y: 344, max: 99, val: 0, isSpillway: true }
+    ],
+    gates: [
+      { id: "G1", from: "T1", to: "T3", flow: 2, open: true },
+      { id: "G2", from: "T1", to: "T4", flow: 2, open: false },
+      { id: "G3", from: "T2", to: "T4", flow: 2, open: false },
+      { id: "G4", from: "T2", to: "T5", flow: 2, open: true },
+      { id: "G5", from: "T3", to: "OUT", flow: 2, open: true },
+      { id: "G6", from: "T4", to: "OUT", flow: 3, open: true },
+      { id: "G7", from: "T5", to: "OUT", flow: 2, open: true }
+    ]
+  }
+];
+
+let currentLevelIdx = 0;
+let state = null;
+let history = [];
+let completedLevels = new Set();
+let soundOn = true;
+let audioCtx = null;
+
+function playTone(freq, dur = 0.12, type = "sine", vol = 0.08) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+
+function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+function loadLevel(idx) {
+  currentLevelIdx = idx;
+  const lvl = LEVELS[idx];
+  state = {
+    wave: 0,
+    maxWaves: lvl.waves,
+    terraces: deepClone(lvl.terraces),
+    gates: deepClone(lvl.gates),
+    rain: deepClone(lvl.rain),
+    hitCritical: false,
+    over: false,
+    blownId: null
+  };
+  history = [];
+  document.getElementById("overlay").classList.remove("show");
+  document.getElementById("boardWrap").classList.remove("shake");
+  renderTabs();
+  render();
+}
+
+function renderTabs() {
+  const tabs = document.getElementById("levelTabs");
+  tabs.innerHTML = "";
+  LEVELS.forEach((lvl, i) => {
+    const b = document.createElement("button");
+    b.className = "level-btn" + (i === currentLevelIdx ? " active" : "") + (completedLevels.has(lvl.id) ? " done" : "");
+    b.textContent = `${lvl.id}. ${lvl.name}`;
+    b.onclick = () => loadLevel(i);
+    tabs.appendChild(b);
+  });
+}
+
+function computeNextPreview() {
+  const lvl = LEVELS[currentLevelIdx];
+  const deltas = {};
+  state.terraces.forEach(t => deltas[t.id] = 0);
+
+  if (state.wave < state.maxWaves) {
+    for (const [tid, arr] of Object.entries(state.rain)) {
+      deltas[tid] += arr[state.wave] || 0;
+    }
+  }
+
+  // Simulate outflow using current terrace values (clamped so we don't drain below 0)
+  const available = {};
+  state.terraces.forEach(t => {
+    available[t.id] = t.val + (deltas[t.id] || 0);
+  });
+
+  state.gates.forEach(g => {
+    if (!g.open) return;
+    const src = state.terraces.find(t => t.id === g.from);
+    if (!src || src.isSpillway) return;
+    const amount = Math.min(g.flow, Math.max(0, available[g.from]));
+    available[g.from] -= amount;
+    deltas[g.from] -= amount;
+    deltas[g.to] += amount;
+  });
+
+  return deltas;
+}
+
+function pressureColor(ratio) {
+  if (ratio >= 1) return "#e63946";
+  if (ratio >= 0.85) return "#e76f51";
+  if (ratio >= 0.6) return "#f4a261";
+  return "#2ab7ca";
+}
+
+function toggleGate(gateId) {
+  if (state.over) return;
+  const g = state.gates.find(x => x.id === gateId);
+  if (!g) return;
+  g.open = !g.open;
+  playTone(g.open ? 420 : 280, 0.09, "triangle", 0.06);
+  render();
+}
+
+function releasePulse() {
+  if (state.over || state.wave >= state.maxWaves) return;
+  history.push(deepClone(state));
+
+  const deltas = computeNextPreview();
+  state.wave += 1;
+
+  let blowoutTerrace = null;
+  state.terraces.forEach(t => {
+    if (t.isSpillway) {
+      t.val += Math.max(0, deltas[t.id]);
+      return;
+    }
+    t.val = Math.max(0, t.val + deltas[t.id]);
+    const ratio = t.val / t.max;
+    if (ratio >= 0.85 && ratio < 1) state.hitCritical = true;
+    if (t.val >= t.max && !blowoutTerrace) {
+      blowoutTerrace = t;
+    }
+  });
+
+  playTone(210, 0.2, "sine", 0.09);
+
+  if (blowoutTerrace) {
+    state.over = true;
+    state.blownId = blowoutTerrace.id;
+    document.getElementById("boardWrap").classList.add("shake");
+    playTone(110, 0.45, "sawtooth", 0.12);
+    render();
+    showModal(
+      "Pressure Blowout!",
+      `${blowoutTerrace.label} reached ${blowoutTerrace.val}/${blowoutTerrace.max} and burst its embankment. Try opening an extra sluice gate before releasing the pulse.`,
+      false,
+      "💧💥"
+    );
+    return;
+  }
+
+  if (state.wave >= state.maxWaves) {
+    state.over = true;
+    completedLevels.add(LEVELS[currentLevelIdx].id);
+    playTone(523, 0.15, "triangle", 0.09);
+    setTimeout(() => playTone(659, 0.22, "triangle", 0.09), 140);
+    renderTabs();
+    render();
+    const drops = state.hitCritical ? "💧💧" : "💧💧💧";
+    const desc = state.hitCritical
+      ? "All rain waves safely drained! Replay and keep every gauge below 85% for a 3-drop mastery rating."
+      : "Flawless balance! Every terrace stayed calm and safe throughout the entire monsoon storm.";
+    showModal("Storm Survived!", desc, true, drops);
+    return;
+  }
+
+  render();
+}
+
+function undoMove() {
+  if (!history.length) return;
+  state = history.pop();
+  document.getElementById("overlay").classList.remove("show");
+  document.getElementById("boardWrap").classList.remove("shake");
+  playTone(320, 0.08, "sine", 0.05);
+  render();
+}
+
+function showModal(title, desc, win, drops) {
+  const overlay = document.getElementById("overlay");
+  const box = document.getElementById("modalBox");
+  box.className = "modal" + (win ? "" : " blowout");
+  document.getElementById("modalTitle").textContent = title;
+  document.getElementById("modalDesc").textContent = desc;
+  document.getElementById("modalDrops").textContent = drops;
+
+  const actions = document.getElementById("modalActions");
+  actions.innerHTML = "";
+
+  const retry = document.createElement("button");
+  retry.className = "btn btn-secondary";
+  retry.textContent = "Retry Level";
+  retry.onclick = () => loadLevel(currentLevelIdx);
+  actions.appendChild(retry);
+
+  if (win && currentLevelIdx < LEVELS.length - 1) {
+    const next = document.createElement("button");
+    next.className = "btn btn-primary";
+    next.textContent = "Next Level →";
+    next.onclick = () => loadLevel(currentLevelIdx + 1);
+    actions.appendChild(next);
+  } else if (win) {
+    const replay = document.createElement("button");
+    replay.className = "btn btn-primary";
+    replay.textContent = "Play Again";
+    replay.onclick = () => loadLevel(0);
+    actions.appendChild(replay);
+  }
+
+  overlay.classList.add("show");
+}
+
+function render() {
+  const lvl = LEVELS[currentLevelIdx];
+  document.getElementById("levelTitle").textContent = `Level ${lvl.id}: ${lvl.name}`;
+  document.getElementById("levelHint").textContent = lvl.hint;
+  document.getElementById("waveText").textContent = `${state.wave} / ${state.maxWaves}`;
+  document.getElementById("statusText").textContent = state.over
+    ? (state.blownId ? "Blowout!" : "Cleared!")
+    : "Balancing";
+  document.getElementById("undoBtn").disabled = history.length === 0;
+  document.getElementById("pulseBtn").disabled = state.over || state.wave >= state.maxWaves;
+
+  const deltas = computeNextPreview();
+  const svg = document.getElementById("boardSvg");
+  let out = `
+    <defs>
+      <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#3cd2e6"/>
+        <stop offset="100%" stop-color="#146c7d"/>
+      </linearGradient>
+      <linearGradient id="stoneGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#3a4f56"/>
+        <stop offset="100%" stop-color="#223136"/>
+      </linearGradient>
+    </defs>
+  `;
+
+  // Rain clouds / inflow indicators
+  if (state.wave < state.maxWaves) {
+    for (const [tid, arr] of Object.entries(state.rain)) {
+      const t = state.terraces.find(x => x.id === tid);
+      const amt = arr[state.wave] || 0;
+      if (!t || amt <= 0) continue;
+      out += `
+        <g transform="translate(${t.x}, ${t.y - 52})">
+          <rect x="-46" y="-14" width="92" height="22" rx="11" fill="rgba(42,183,202,0.18)" stroke="rgba(42,183,202,0.55)"/>
+          <text y="1" text-anchor="middle" fill="#a8f0fa" font-size="12" font-weight="600">🌧 +${amt} Rain</text>
+        </g>
+      `;
+    }
+  }
+
+  // Pipes & sluice gates
+  state.gates.forEach(g => {
+    const a = state.terraces.find(t => t.id === g.from);
+    const b = state.terraces.find(t => t.id === g.to);
+    const x1 = a.x, y1 = a.y + 34;
+    const x2 = b.x, y2 = b.y - (b.isSpillway ? 22 : 34);
+    const mx = (x1 + x2) / 2;
+    const my = (y1 + y2) / 2;
+
+    out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#1c2c31" stroke-width="14" stroke-linecap="round"/>`;
+    if (g.open) {
+      out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#2ab7ca" stroke-width="7" stroke-linecap="round" class="water-pipe-flow"/>`;
+    } else {
+      out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#395058" stroke-width="4" stroke-dasharray="4 6"/>`;
+    }
+
+    const bg = g.open ? "#166e7d" : "#2e3d42";
+    const border = g.open ? "#4ce0f2" : "#9aaeb5";
+    out += `
+      <g class="gate-group" onclick="toggleGate('${g.id}')">
+        <rect x="${mx - 42}" y="${my - 14}" width="84" height="28" rx="8" fill="${bg}" stroke="${border}" stroke-width="2"/>
+        <text x="${mx}" y="${my + 4}" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">
+          ${g.open ? `OPEN · ${g.flow}` : `CLOSED`}
+        </text>
+      </g>
+    `;
+  });
+
+  // Terraces & manometers
+  state.terraces.forEach(t => {
+    if (t.isSpillway) {
+      out += `
+        <g transform="translate(${t.x}, ${t.y})">
+          <rect x="-150" y="-22" width="300" height="44" rx="14" fill="rgba(22,122,138,0.35)" stroke="#2ab7ca" stroke-width="2"/>
+          <text y="-2" text-anchor="middle" fill="#c9f5fa" font-size="13" font-weight="700">${t.label}</text>
+          <text y="15" text-anchor="middle" fill="#8adbe6" font-size="11">Safely Drained: ${t.val}</text>
+        </g>
+      `;
+      return;
+    }
+
+    const ratio = Math.min(1, t.val / t.max);
+    const col = pressureColor(ratio);
+    const projVal = Math.max(0, t.val + (deltas[t.id] || 0));
+    const projDelta = projVal - t.val;
+    const projText = projDelta > 0 ? `+${projDelta}` : `${projDelta}`;
+    const projColor = projVal >= t.max ? "#ff6b6b" : projDelta > 0 ? "#ffd166" : "#6fffe9";
+    const fillH = Math.round(52 * ratio);
+
+    // Brass manometer needle angle (-120deg to +120deg)
+    const angle = (-120 + 240 * ratio) * Math.PI / 180;
+    const nx = Math.sin(angle) * 18;
+    const ny = -Math.cos(angle) * 18;
+
+    out += `
+      <g transform="translate(${t.x}, ${t.y})">
+        <!-- Stone basin -->
+        <rect x="-82" y="-34" width="164" height="68" rx="12" fill="url(#stoneGrad)" stroke="${t.id === state.blownId ? '#e63946' : '#5f7b85'}" stroke-width="${t.id === state.blownId ? 4 : 2}"/>
+        <!-- Water chamber -->
+        <rect x="-72" y="-26" width="90" height="52" rx="7" fill="#0d1e24" stroke="rgba(255,255,255,0.1)"/>
+        <rect x="-72" y="${26 - fillH}" width="90" height="${fillH}" rx="5" fill="${col}" opacity="0.88"/>
+        <text x="-27" y="4" text-anchor="middle" fill="#fff" font-size="15" font-weight="800">${t.val} / ${t.max}</text>
+        <text x="-27" y="19" text-anchor="middle" fill="${projColor}" font-size="11" font-weight="600">${state.wave < state.maxWaves ? `next: ${projText}` : 'done'}</text>
+        <text x="-27" y="-12" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="10" font-weight="600">${t.label}</text>
+
+        <!-- Brass Manometer Gauge -->
+        <g transform="translate(46, 0)">
+          <circle r="24" fill="#102229" stroke="#d4a656" stroke-width="3"/>
+          <path d="M -17 10 A 20 20 0 0 1 -5 -19" fill="none" stroke="#2ab7ca" stroke-width="3"/>
+          <path d="M -4 -19 A 20 20 0 0 1 13 -14" fill="none" stroke="#f4a261" stroke-width="3"/>
+          <path d="M 14 -13 A 20 20 0 0 1 17 10" fill="none" stroke="#e63946" stroke-width="3"/>
+          <line x1="0" y1="0" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#fff6e5" stroke-width="2.5" stroke-linecap="round"/>
+          <circle r="3.5" fill="#d4a656"/>
+        </g>
+      </g>
+    `;
+  });
+
+  svg.innerHTML = out;
+}
+
+document.getElementById("pulseBtn").onclick = releasePulse;
+document.getElementById("undoBtn").onclick = undoMove;
+document.getElementById("resetBtn").onclick = () => loadLevel(currentLevelIdx);
+document.getElementById("soundBtn").onclick = () => {
+  soundOn = !soundOn;
+  document.getElementById("soundBtn").textContent = soundOn ? "🔊 Sound" : "🔇 Muted";
+};
+
+window.addEventListener("keydown", e => {
+  if (e.code === "Space") {
+    e.preventDefault();
+    releasePulse();
+  }
+});
+
+// Subtle monsoon rain background
+const canvas = document.getElementById("rainCanvas");
+const ctx = canvas.getContext("2d");
+let drops = [];
+function resizeRain() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  drops = Array.from({ length: 80 }, () => ({
+    x: Math.random() * canvas.width,
+    y: Math.random() * canvas.height,
+    len: 10 + Math.random() * 14,
+    speed: 3 + Math.random() * 4
+  }));
+}
+function tickRain() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "rgba(168, 224, 236, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  drops.forEach(d => {
+    ctx.moveTo(d.x, d.y);
+    ctx.lineTo(d.x - 2, d.y + d.len);
+    d.y += d.speed;
+    d.x -= 0.6;
+    if (d.y > canvas.height) {
+      d.y = -20;
+      d.x = Math.random() * (canvas.width + 60);
+    }
+  });
+  ctx.stroke();
+  requestAnimationFrame(tickRain);
+}
+window.addEventListener("resize", resizeRain);
+resizeRain();
+tickRain();
+
+loadLevel(0);
+</script>
+</body>
+</html>
