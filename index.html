@@ -463,6 +463,7 @@
     </div>
     <div class="actions">
       <button class="btn btn-secondary" id="undoBtn" disabled>Undo</button>
+      <button class="btn btn-secondary" id="equalizeBtn">⚖ Equalize (E)</button>
       <button class="btn btn-secondary" id="resetBtn">Reset</button>
       <button class="btn btn-primary" id="pulseBtn">Release Rain Pulse (Space)</button>
     </div>
@@ -950,10 +951,11 @@ function render() {
 
         <!-- Glass U-Tube Manometer -->
         <g transform="translate(50, 0)">
+          ${ratio <= 0.5 ? `<circle r="28" fill="rgba(42,183,202,0.16)"/>` : ratio >= 0.85 ? `<circle r="28" fill="rgba(230,57,70,0.18)"/>` : ``}
           <!-- U-tube glass backing -->
           <path d="M -16 -22 L -16 14 A 16 16 0 0 0 16 14 L 16 -22" fill="none" stroke="#8fb3bd" stroke-width="11" stroke-linecap="round"/>
           <path d="M -16 -22 L -16 14 A 16 16 0 0 0 16 14 L 16 -22" fill="none" stroke="#0d1e24" stroke-width="7" stroke-linecap="round"/>
-          <!-- Liquid in U-tube: left drops as pressure rises, right rises -->
+          <!-- Two water columns: left drops as pressure rises, right rises -->
           <line x1="-16" y1="${(-6 + 16 * ratio).toFixed(1)}" x2="-16" y2="14" stroke="${col}" stroke-width="5.5" stroke-linecap="round"/>
           <path d="M -16 14 A 16 16 0 0 0 16 14" fill="none" stroke="${col}" stroke-width="5.5"/>
           <line x1="16" y1="14" x2="16" y2="${(14 - 34 * ratio).toFixed(1)}" stroke="${col}" stroke-width="5.5" stroke-linecap="round"/>
@@ -964,7 +966,9 @@ function render() {
           <!-- Brass end caps -->
           <rect x="-22" y="-25" width="12" height="4" rx="2" fill="#d4a656"/>
           <rect x="10" y="-25" width="12" height="4" rx="2" fill="#d4a656"/>
-          <text x="0" y="34" text-anchor="middle" fill="#e6d3a7" font-size="8" font-weight="700">U-TUBE</text>
+          <text x="-16" y="-28" text-anchor="middle" fill="#b7d2da" font-size="7" font-weight="700">L</text>
+          <text x="16" y="-28" text-anchor="middle" fill="#b7d2da" font-size="7" font-weight="700">R</text>
+          <text x="0" y="34" text-anchor="middle" fill="${ratio <= 0.5 ? '#6fffe9' : ratio >= 0.85 ? '#ff8e88' : '#e6d3a7'}" font-size="7.5" font-weight="700">${ratio <= 0.5 ? 'BALANCED' : `Δh ${Math.round(ratio * 100)}%`}</text>
         </g>
       </g>
     `;
@@ -993,8 +997,45 @@ function renderGateDock() {
   dock.appendChild(hint);
 }
 
+function equalizeLevels() {
+  if (!state || state.over) return;
+  const openPairs = state.gates.filter(g => g.open).map(g => {
+    const a = state.terraces.find(t => t.id === g.from);
+    const b = state.terraces.find(t => t.id === g.to);
+    return a && b && !a.isSpillway && !b.isSpillway ? [a, b] : null;
+  }).filter(Boolean);
+
+  if (!openPairs.length) {
+    document.getElementById("statusText").textContent = "Open a link first";
+    playTone(220, 0.12, "triangle", 0.06);
+    return;
+  }
+
+  history.push(deepClone(state));
+  let changed = false;
+  openPairs.forEach(([a, b]) => {
+    if (a.val === b.val) return;
+    const total = a.val + b.val;
+    const avgA = Math.min(a.max - 1, Math.ceil(total / 2));
+    const avgB = Math.min(b.max - 1, total - avgA);
+    a.val = Math.max(0, avgA);
+    b.val = Math.max(0, avgB);
+    changed = true;
+  });
+
+  if (changed) {
+    playTone(480, 0.14, "sine", 0.08);
+    render();
+    document.getElementById("statusText").textContent = "Levels Equalized!";
+  } else {
+    history.pop();
+    document.getElementById("statusText").textContent = "Already Balanced";
+  }
+}
+
 document.getElementById("pulseBtn").onclick = releasePulse;
 document.getElementById("undoBtn").onclick = undoMove;
+document.getElementById("equalizeBtn").onclick = equalizeLevels;
 document.getElementById("resetBtn").onclick = () => loadLevel(currentLevelIdx);
 document.getElementById("soundBtn").onclick = () => {
   soundOn = !soundOn;
@@ -1045,7 +1086,11 @@ window.addEventListener("keydown", e => {
     return;
   }
 
-  // Undo, Reset, Mute shortcuts
+  // Equalize, Undo, Reset, Mute shortcuts
+  if (e.code === "KeyE") {
+    equalizeLevels();
+    return;
+  }
   if (e.code === "KeyZ" || e.code === "Backspace") {
     e.preventDefault();
     undoMove();
